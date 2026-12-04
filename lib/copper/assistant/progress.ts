@@ -29,12 +29,23 @@ export type HandoffStep = { type: "handoff"; from: Agent; to: Agent };
 
 export type Step = ThinkingStep | ToolStep | HandoffStep;
 
+/** The whole turn's model, tokens, cost (US dollars) and time (Module 5). */
+export type TurnUsage = {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+  latencyMs: number;
+};
+
 export type Progress = {
   steps: Step[];
   reply: string;
   status: "working" | "done" | "error";
   /** Who wrote the reply. Copper unless set. */
   agent?: Agent;
+  /** Set when the turn ends. */
+  usage?: TurnUsage;
 };
 
 /** Every tool call in an answer, in order. */

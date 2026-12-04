@@ -171,3 +171,40 @@ the tests and a golden-set evaluation with an AI judge run in GitHub Actions
 on every pull request, with `main` protected; every AI call is traced in
 Langfuse; and one support agent that does everything is compared with the two
 agents on the same golden set. Langfuse is the only eval and monitoring tool.
+
+## Module 5: Safe to ship (CI evals and Langfuse tracing)
+
+**Summary:** Every pull request runs the tests and a golden-set evaluation in
+GitHub Actions, and `main` only accepts pull requests whose checks pass. Every
+AI call is traced in Langfuse with its agent, tool calls, tokens, cost and
+time.
+
+| Piece | Where | What it does |
+|---|---|---|
+| Golden set | `evals/golden-set.ts` | 13 questions with what a good answer must do |
+| Checks | `evals/checks.ts` | Plain checks: tools called, refund decision, citations, key facts |
+| Runner | `evals/golden.eval.ts`, `evals/harness.ts`, `vitest.eval.config.mts` | `npm run eval`: asks each question like the panel does; fails under an 80% pass rate |
+| Report | `evals/report.ts` | Results table in the terminal, `eval-results.md` and the GitHub check summary |
+| CI | `.github/workflows/ci.yml` (`evals` job) | Runs the evals on every pull request with the keys from the repo's Actions secrets |
+| Langfuse setup | `lib/ai/langfuse.ts`, `instrumentation.ts` | Starts tracing when the server starts; does nothing without the keys |
+| AI calls | `lib/ai/call.ts` | Each call is also a Langfuse generation (or embedding) with model, input, output, tokens, cost and time |
+| Chat traces | `lib/copper/assistant/ask.ts` | Each turn is a trace named `ask-copper` (top step `turn`), in a session per conversation; each agent is an `agent` observation holding its model call and its `tool` calls |
+| Session id | `components/copper/ask-copper.tsx` | One id per conversation, sent with each question |
+
+**Data flow:** question → `askCopper` (session id) → trace `ask-copper` →
+agent Copper (generation + tools) → handoff → agent Refund agent (generation
++ `get_orders`, `request_refund`) → reply; after the reply, the trace is sent
+to Langfuse. Pull request → GitHub Actions → `npm test` (3 OSes) + `npm run
+eval` → both must pass to merge.
+
+**Decisions and trade-offs:** Tracing lives in `call.ts`, so every AI call is
+traced the same way, and the chat adds only the agent and tool steps around
+it. Traces are sent after the reply (`after()`), so customers never wait for
+Langfuse. The evals run once per pull request on Linux (real model calls cost
+money and time); the tests run on all three OSes. The pass mark is 80%, not
+100%, because model answers vary a little from run to run.
+
+**Risks and open questions:** Each pull request spends a few cents of Gemini
+calls. Traces include what customers type, so Langfuse holds customer text. A
+free Google key can hit its rate limit; the runner retries an answer that
+failed.

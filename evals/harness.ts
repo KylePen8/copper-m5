@@ -2,6 +2,7 @@
 // collects what it did: the reply, every tool call, the time and the cost.
 import type { Answer } from "@/evals/checks";
 import type { GoldenCase } from "@/evals/golden-set";
+import { startLangfuse } from "@/lib/ai/langfuse";
 import { finalValue } from "@/lib/ai/live";
 import { askCopper } from "@/lib/copper/assistant/ask";
 import { toolCallsOf } from "@/lib/copper/assistant/progress";
@@ -11,13 +12,22 @@ const RETRY_WAITS_MS = [5_000, 20_000];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function answerCase(c: GoldenCase): Promise<Answer> {
+// Each golden conversation is traced in Langfuse, like a real one (no keys:
+// nothing is sent).
+startLangfuse();
+
+/** Asks one golden question. `sessionId` groups the run's traces in Langfuse. */
+export async function answerCase(
+  c: GoldenCase,
+  sessionId?: string,
+): Promise<Answer> {
   for (let attempt = 0; ; attempt++) {
     const started = performance.now();
     const { progress } = await askCopper({
       messages: [{ role: "user", content: c.question }],
       useTools: true,
       ...(c.desk && { desk: c.desk, agent: "copper" as const }),
+      ...(sessionId && { sessionId }),
     });
     const final = await finalValue(progress);
     const answer: Answer = {
@@ -25,6 +35,7 @@ export async function answerCase(c: GoldenCase): Promise<Answer> {
       status: final.status,
       tools: toolCallsOf(final),
       latencyMs: Math.round(performance.now() - started),
+      ...(final.usage && { usage: final.usage }),
     };
     if (answer.status !== "error" || attempt >= RETRY_WAITS_MS.length)
       return answer;
