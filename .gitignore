@@ -44,3 +44,6 @@ next-env.d.ts
 .grading/
 .vitest-cache/
 
+
+# npm run eval writes its latest results here
+eval-results.md

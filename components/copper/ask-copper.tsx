@@ -83,6 +83,11 @@ export function AskCopper({
   const [chats, setChats] = useState<Chats>({ tools: [], noTools: [] });
   const [draft, setDraft] = useState("");
   const body = useRef<HTMLDivElement>(null);
+  // Module 5: one id per conversation, so Langfuse groups its turns into a
+  // session. Made on first use (in the browser), one for each chat.
+  const sessions = useRef<Partial<Record<keyof Chats, string>>>({});
+  const sessionOf = (chat: keyof Chats) =>
+    (sessions.current[chat] ??= crypto.randomUUID());
 
   const key = useTools ? "tools" : "noTools";
   const turns = chats[key];
@@ -152,6 +157,7 @@ export function AskCopper({
       const { progress } = await askCopper({
         messages,
         useTools: chat === "tools",
+        sessionId: sessionOf(chat),
         // Module 4: the console's desk, and who is talking. A console note
         // always goes to the Refund agent.
         ...(support && {
