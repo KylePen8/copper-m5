@@ -183,8 +183,10 @@ time.
 |---|---|---|
 | Golden set | `evals/golden-set.ts` | 13 questions with what a good answer must do |
 | Checks | `evals/checks.ts` | Plain checks: tools called, refund decision, citations, key facts |
-| Runner | `evals/golden.eval.ts`, `evals/harness.ts`, `vitest.eval.config.mts` | `npm run eval`: asks each question like the panel does; fails under an 80% pass rate |
-| Report | `evals/report.ts` | Results table in the terminal, `eval-results.md` and the GitHub check summary |
+| AI judge | `evals/judge.ts`; AI call `lib/ai/call.ts` (5, `eval-judge`) | Gemini Flash-Lite grades each answer 1 to 5 against the case's criteria and the tool results; under $0.001 a grade |
+| Experiment | `evals/experiment.ts` | Runs the golden set as a Langfuse experiment: per answer the scores `pass`, `checks`, `judge`, `cost_usd`, `latency_s`; per run `pass_rate`, `avg_judge`, `avg_cost_usd`, `avg_latency_s` |
+| Runner | `evals/golden.eval.ts`, `evals/harness.ts`, `vitest.eval.config.mts` | `npm run eval`: asks each question like the panel does; a question passes when the checks and the judge both pass; fails under an 80% pass rate |
+| Report | `evals/report.ts` | Results table (with a link to the Langfuse experiment) in the terminal, `eval-results.md` and the GitHub check summary |
 | CI | `.github/workflows/ci.yml` (`evals` job) | Runs the evals on every pull request with the keys from the repo's Actions secrets |
 | Langfuse setup | `lib/ai/langfuse.ts`, `instrumentation.ts` | Starts tracing when the server starts; does nothing without the keys |
 | AI calls | `lib/ai/call.ts` | Each call is also a Langfuse generation (or embedding) with model, input, output, tokens, cost and time |
