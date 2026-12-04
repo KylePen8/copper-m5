@@ -84,7 +84,7 @@ describe("the plain checks", () => {
   it("fail an answer that ended in an error", () => {
     const c = golden("off-topic");
     expect(checkAnswer(c, answer({ status: "error" })).failures).toEqual([
-      "the answer ended with error",
+      "the answer ended with error (often Google's per-minute limit: see the trace in Langfuse)",
     ]);
   });
 });

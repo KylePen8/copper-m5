@@ -133,7 +133,8 @@ export async function runGoldenSet(
         ];
       },
     ],
-    maxConcurrency: 2,
+    // One question at a time, to stay under a free key's per-minute limit.
+    maxConcurrency: 1,
   });
   await flushLangfuse();
 

@@ -4,11 +4,14 @@ import type { Answer } from "@/evals/checks";
 import type { GoldenCase } from "@/evals/golden-set";
 import { startLangfuse } from "@/lib/ai/langfuse";
 import { finalValue } from "@/lib/ai/live";
-import { askCopper } from "@/lib/copper/assistant/ask";
+import { type AgentMode, askCopper } from "@/lib/copper/assistant/ask";
 import { toolCallsOf } from "@/lib/copper/assistant/progress";
 
-/** Free Google keys allow only a few calls a minute, so retry a failed answer. */
-const RETRY_WAITS_MS = [5_000, 20_000];
+/**
+ * Free Google keys allow only a few calls a minute ("You exceeded your
+ * current quota"), so a failed answer waits and tries again, up to a minute.
+ */
+const RETRY_WAITS_MS = [15_000, 45_000, 60_000];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -16,10 +19,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // nothing is sent).
 startLangfuse();
 
-/** Asks one golden question. `sessionId` groups the run's traces in Langfuse. */
+/**
+ * Asks one golden question. `sessionId` groups the run's traces in Langfuse;
+ * `mode` picks the two agents (default) or the single support agent.
+ */
 export async function answerCase(
   c: GoldenCase,
   sessionId?: string,
+  mode: AgentMode = "two-agents",
 ): Promise<Answer> {
   for (let attempt = 0; ; attempt++) {
     const started = performance.now();
@@ -28,6 +35,7 @@ export async function answerCase(
       useTools: true,
       ...(c.desk && { desk: c.desk, agent: "copper" as const }),
       ...(sessionId && { sessionId }),
+      mode,
     });
     const final = await finalValue(progress);
     const answer: Answer = {

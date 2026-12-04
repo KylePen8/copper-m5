@@ -30,6 +30,11 @@ jobs:
   # Branch protection on main requires this check to pass.
   evals:
     if: github.event_name != 'push'
+    # One eval run per pull request at a time: a newer push cancels the older
+    # run, so two runs never share the Google key's per-minute limit.
+    concurrency:
+      group: evals-${{ github.head_ref || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

@@ -124,12 +124,18 @@ function modelStreaming(...steps: StreamPart[][]) {
   });
 }
 
-async function refundTurn() {
-  model = modelStreaming(
-    calls("transfer_to_refund_agent", { reason: "refund order #1001" }),
-    calls("request_refund", { orderId: "1001" }),
-    says("Order 1001 is refunded: $7.99 back to your card."),
-  );
+async function refundTurn(mode?: "two-agents" | "single-agent") {
+  model =
+    mode === "single-agent"
+      ? modelStreaming(
+          calls("request_refund", { orderId: "1001" }),
+          says("Order 1001 is refunded: $7.99 back to your card."),
+        )
+      : modelStreaming(
+          calls("transfer_to_refund_agent", { reason: "refund order #1001" }),
+          calls("request_refund", { orderId: "1001" }),
+          says("Order 1001 is refunded: $7.99 back to your card."),
+        );
   vi.resetModules();
   vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "AIza-test-key");
   const { askCopper } = await import("@/lib/copper/assistant/ask");
@@ -138,6 +144,7 @@ async function refundTurn() {
     useTools: true,
     desk: { limitUsd: 50, refunds: [] },
     sessionId: "conversation-1",
+    ...(mode && { mode }),
   });
   return finalValue(progress);
 }
@@ -171,7 +178,7 @@ describe("Langfuse tracing of Ask Copper", () => {
     expect(turn.trace).toMatchObject({
       traceName: "ask-copper",
       sessionId: "conversation-1",
-      tags: ["support-page", "tools"],
+      tags: ["support-page", "tools", "two-agents"],
     });
     expect(turn.attributes).toMatchObject({
       input: "Please refund order #1001.",
@@ -232,5 +239,22 @@ describe("Langfuse tracing of Ask Copper", () => {
       costUsd: costUsd("google/gemini-3.5-flash-lite", 1500, 150),
     });
     expect(final.usage!.latencyMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("traces the single support agent (Module 5 comparison): one agent with every tool, no handoff", async () => {
+    const final = await refundTurn("single-agent");
+    expect(final.reply).toMatch(/refunded/);
+    const turn = one("turn");
+    expect(turn.trace.tags).toEqual(["support-page", "tools", "single-agent"]);
+    const agents = lf.obs.filter((o) => o.type === "agent");
+    expect(agents.map((a) => a.name)).toEqual(["Support agent"]);
+    expect(named("transfer_to_refund_agent")).toHaveLength(0);
+    expect(one("request_refund")).toMatchObject({ parent: agents[0] });
+    expect(one("request_refund").attributes.output).toMatchObject({
+      status: "refunded",
+    });
+    const generations = lf.obs.filter((o) => o.type === "generation");
+    expect(generations.map((g) => g.name)).toEqual(["support-agent"]);
+    expect(final.usage).toMatchObject({ inputTokens: 1000, outputTokens: 100 });
   });
 });

@@ -33,7 +33,9 @@ export function checkAnswer(c: GoldenCase, answer: Answer): CheckResult {
   const reply = answer.reply.toLowerCase();
 
   if (answer.status !== "done")
-    failures.push(`the answer ended with ${answer.status}`);
+    failures.push(
+      `the answer ended with ${answer.status} (often Google's per-minute limit: see the trace in Langfuse)`,
+    );
   for (const tool of c.expect.tools ?? [])
     if (!called.has(tool)) failures.push(`didn't call ${tool}`);
   for (const tool of c.expect.notTools ?? [])

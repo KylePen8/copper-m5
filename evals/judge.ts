@@ -29,7 +29,8 @@ const verdictSchema = z.object({
 /** Tool results can be long (document passages); the judge needs the gist. */
 const MAX_TOOL_TEXT = 6_000;
 
-const RETRY_WAITS_MS = [5_000, 20_000];
+/** Like the answers: wait out Google's per-minute limit, then try again. */
+const RETRY_WAITS_MS = [15_000, 45_000, 60_000];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function judgeAnswer(

@@ -32,6 +32,7 @@ import {
   COPPER_HANDOFF,
   COPPER_INSTRUCTIONS,
   REFUND_AGENT_INSTRUCTIONS,
+  SINGLE_AGENT_INSTRUCTIONS,
 } from "@/lib/copper/assistant/instructions";
 import {
   type Agent,
@@ -42,6 +43,7 @@ import {
 import {
   copperTools,
   refundAgentTools,
+  singleAgentTools,
   transferToRefundAgent,
 } from "@/lib/copper/assistant/tools";
 import type { Desk } from "@/lib/copper/orders";
@@ -57,7 +59,17 @@ export type AskCopperRequest = {
   agent?: Agent;
   /** One id per conversation, so Langfuse groups its turns in a session. */
   sessionId?: string;
+  /**
+   * Module 5: "two-agents" (Copper and the Refund agent, the default) or
+   * "single-agent" (one support agent with every tool), for the evals.
+   */
+  mode?: AgentMode;
 };
+
+export type AgentMode = "two-agents" | "single-agent";
+
+/** The single support agent's name in Langfuse. */
+const SINGLE_AGENT_NAME = "Support agent";
 
 export type AskCopperResult = { progress: Live<Progress> };
 
@@ -79,6 +91,20 @@ const STOP = [
 ];
 
 const SORRY = "Sorry, something went wrong on my end. Please try again.";
+
+/** The single support agent: every tool, no handoffs (Module 5). */
+function singleAgentCall(messages: ChatMessage[], desk: Desk) {
+  return callStream(
+    { module: 5, feature: "support-agent" },
+    {
+      messages,
+      providerOptions: THOUGHT_SUMMARIES,
+      instructions: SINGLE_AGENT_INSTRUCTIONS,
+      tools: singleAgentTools(desk),
+      stopWhen: stepCountIs(MAX_STEPS),
+    },
+  );
+}
 
 /** One agent's call: its instructions and only its own tools. */
 function agentCall(agent: Agent, messages: ChatMessage[], desk?: Desk) {
@@ -124,6 +150,7 @@ export async function askCopper({
   desk,
   agent = "copper",
   sessionId,
+  mode = "two-agents",
 }: AskCopperRequest): Promise<AskCopperResult> {
   const { live, update, done } = createLive<Progress>();
   const first: Agent = desk && useTools ? agent : "copper";
@@ -251,14 +278,19 @@ export async function askCopper({
     return handoff;
   }
 
+  // The single support agent needs the desk (Support page) to do refunds.
+  const single = mode === "single-agent" && useTools && desk;
+
   /** One agent's call, traced as a Langfuse "agent" observation. */
   const runAgent = (current: Agent) =>
     startActiveObservation(
-      AGENT_NAMES[current],
+      single ? SINGLE_AGENT_NAME : AGENT_NAMES[current],
       async (trace) => {
         const next = await follow(
           current,
-          agentCall(current, messages, desk),
+          single
+            ? singleAgentCall(messages, desk)
+            : agentCall(current, messages, desk),
           trace,
         );
         trace.update({
@@ -290,8 +322,12 @@ export async function askCopper({
     {
       traceName: "ask-copper",
       ...(sessionId && { sessionId }),
-      tags: [desk ? "support-page" : "site", useTools ? "tools" : "no-tools"],
-      metadata: { useTools, firstAgent: first, ...(desk && { desk }) },
+      tags: [
+        desk ? "support-page" : "site",
+        useTools ? "tools" : "no-tools",
+        mode,
+      ],
+      metadata: { useTools, mode, firstAgent: first, ...(desk && { desk }) },
     },
     turn,
   );
@@ -323,9 +359,10 @@ export async function askCopper({
           ),
         );
       } else {
-        let current = first;
+        let current: Agent = single ? "copper" : first;
         for (let handoffs = 0; ; handoffs++) {
           const next = await runAgent(current);
+          if (single) break;
           if (!next || next === current || handoffs >= MAX_HANDOFFS) break;
           progress.steps.push({ type: "handoff", from: current, to: next });
           progress.agent = current = next;

@@ -192,6 +192,8 @@ time.
 | AI calls | `lib/ai/call.ts` | Each call is also a Langfuse generation (or embedding) with model, input, output, tokens, cost and time |
 | Chat traces | `lib/copper/assistant/ask.ts` | Each turn is a trace named `ask-copper` (top step `turn`), in a session per conversation; each agent is an `agent` observation holding its model call and its `tool` calls |
 | Session id | `components/copper/ask-copper.tsx` | One id per conversation, sent with each question |
+| Single agent | `ask.ts` (`mode: "single-agent"`), `SINGLE_AGENT_INSTRUCTIONS`, `singleAgentTools`; AI call (5, `support-agent`) | One "Support agent" with every tool and no handoffs, for the comparison; customers still get the two agents |
+| Comparison | `evals/golden.eval.ts` | Runs the golden set on both versions (one Langfuse experiment run each); only the two agents must reach the pass mark; the report compares pass rate, cost and time |
 
 **Data flow:** question → `askCopper` (session id) → trace `ask-copper` →
 agent Copper (generation + tools) → handoff → agent Refund agent (generation
@@ -206,7 +208,15 @@ Langfuse. The evals run once per pull request on Linux (real model calls cost
 money and time); the tests run on all three OSes. The pass mark is 80%, not
 100%, because model answers vary a little from run to run.
 
+**Single agent vs two agents:** On the Support page the single agent does
+refunds itself; on other pages both versions are Copper alone, so they only
+differ on refund questions. The two agents keep refund tools away from Copper
+(safer) but cost an extra model call per refund (the handoff). The evals
+measure that trade-off on every pull request.
+
 **Risks and open questions:** Each pull request spends a few cents of Gemini
-calls. Traces include what customers type, so Langfuse holds customer text. A
+calls, and a free Google key allows only a few calls a minute: the evals ask
+one question at a time, wait and retry up to a minute, and a newer push
+cancels an older eval run so two never overlap. Traces include what customers type, so Langfuse holds customer text. A
 free Google key can hit its rate limit; the runner retries an answer that
 failed.

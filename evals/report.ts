@@ -67,6 +67,7 @@ export function toMarkdown(runs: RunSummary[], threshold: number): string {
         r.avgJudge === undefined ? "–" : pct(r.avgJudge)
       } | ${usd(r.avgCostUsd)} | ${secs(r.avgLatencyMs)} |`,
     );
+  if (runs.length === 2) lines.push(``, compare(runs[0], runs[1]));
   for (const r of runs) {
     lines.push(``, `### ${r.name}`, ``);
     lines.push(`| Question | Result | Time | Cost | Note |`);
@@ -77,6 +78,24 @@ export function toMarkdown(runs: RunSummary[], threshold: number): string {
       );
   }
   return lines.join("\n") + "\n";
+}
+
+/** One sentence comparing two runs: pass rate, cost and speed. */
+export function compare(a: RunSummary, b: RunSummary): string {
+  const change = (x: number, y: number) => {
+    const p = Math.round(((y - x) / x) * 100);
+    return p === 0 ? "the same" : p > 0 ? `${p}% more` : `${-p}% less`;
+  };
+  const parts = [
+    `pass rate ${pct(b.passRate)} vs ${pct(a.passRate)}`,
+    ...(a.avgCostUsd && b.avgCostUsd
+      ? [
+          `cost per answer ${usd(b.avgCostUsd)} vs ${usd(a.avgCostUsd)} (${change(a.avgCostUsd, b.avgCostUsd)})`,
+        ]
+      : []),
+    `time ${secs(b.avgLatencyMs)} vs ${secs(a.avgLatencyMs)} (${change(a.avgLatencyMs, b.avgLatencyMs)})`,
+  ];
+  return `**${b.name} compared with ${a.name}:** ${parts.join("; ")}.`;
 }
 
 /** Prints the report, and adds it to the GitHub check summary when on GitHub. */
